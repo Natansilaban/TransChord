@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TransChord: Deteksi Nada Dasar &amp; Chord Lagu</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Langsung ke area utama</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="#main-content" class="brand-wordmark">TransChord</a>
+      <button
+        type="button"
+        id="theme-toggle"
+        class="btn-ghost theme-toggle"
+        aria-pressed="false"
+        aria-label="Ubah tema terang atau gelap"
+      >
+        Mode Gelap
+      </button>
+    </div>
+  </header>
+
+  <main id="main-content" class="container main-layout">
+    <section class="intro-strip" aria-labelledby="page-title">
+      <h1 id="page-title">Deteksi Nada Dasar &amp; Chord</h1>
+      <p class="intro-copy">
+        Bernyanyi lewat mikrofon atau putar file lagu untuk menemukan nada dasar, progresi chord, serta posisi gitar dan piano secara langsung.
+      </p>
+    </section>
+
+    <!-- Audio Source Controls -->
+    <section class="panel source-panel" aria-label="Sumber audio">
+      <div class="source-header">
+        <div class="segmented-control" role="tablist" aria-label="Pilih sumber audio">
+          <button
+            type="button"
+            role="tab"
+            id="tab-mic"
+            class="seg-btn active"
+            aria-selected="true"
+            aria-controls="panel-mic"
+          >
+            Mikrofon
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id="tab-file"
+            class="seg-btn"
+            aria-selected="false"
+            aria-controls="panel-file"
+          >
+            File Audio
+          </button>
+        </div>
+
+        <button type="button" id="reset-session-btn" class="btn-ghost">
+          Reset Analisis
+        </button>
+      </div>
+
+      <!-- Microphone Tab Panel -->
+      <div id="panel-mic" class="source-body" role="tabpanel" aria-labelledby="tab-mic">
+        <div class="mic-controls">
+          <button type="button" id="mic-toggle-btn" class="btn-primary">
+            Mulai Mikrofon
+          </button>
+          <span id="mic-status-text" class="status-text" aria-live="polite">
+            Siap mendengarkan suara nyanyian atau instrumen.
+          </span>
+        </div>
+        <canvas id="waveform-canvas" class="waveform-canvas" width="600" height="64" aria-hidden="true"></canvas>
+      </div>
+
+      <!-- File Audio Tab Panel -->
+      <div id="panel-file" class="source-body hidden" role="tabpanel" aria-labelledby="tab-file">
+        <div id="dropzone" class="dropzone">
+          <label for="audio-file-input" class="file-label">
+            <span class="file-label-title">Pilih file MP3, WAV, atau M4A</span>
+            <span class="file-label-sub">Atau seret file audio ke area ini. Analisis berjalan di browser tanpa mengunggah ke server.</span>
+          </label>
+          <input
+            type="file"
+            id="audio-file-input"
+            class="sr-only-input"
+            accept="audio/*"
+          >
+        </div>
+
+        <div id="file-player-wrap" class="file-player-wrap hidden">
+          <div class="file-meta">
+            <span id="file-name-label" class="file-name">lagu.mp3</span>
+            <span id="file-time-label" class="mono-readout">00:00 / 00:00</span>
+          </div>
+          <audio id="audio-element" controls preload="metadata" class="audio-native"></audio>
+        </div>
+      </div>
+
+      <!-- Loading & Error Feedback States (R-27) -->
+      <div id="loading-banner" class="state-banner loading hidden" role="status" aria-live="polite">
+        <span id="loading-text">Memproses audio dan menganalisis nada dasar...</span>
+      </div>
+      <div id="error-banner" class="state-banner error hidden" role="alert">
+        <p id="error-text">Terjadi kendala saat mengakses audio.</p>
+        <button type="button" id="error-retry-btn" class="btn-ghost">Coba Lagi</button>
+      </div>
+    </section>
+
+    <!-- Live Detection Stage -->
+    <section class="detection-grid" aria-label="Hasil deteksi nada dan chord">
+      <article class="panel stat-card primary-chord-card">
+        <div class="card-top-row">
+          <h2 class="card-label">Chord Saat Ini</h2>
+          <button type="button" id="play-chord-btn" class="btn-ghost btn-compact" aria-label="Putar bunyi chord saat ini">
+            Bunyikan Chord
+          </button>
+        </div>
+        <div id="current-chord-display" class="hero-symbol">C</div>
+        <p id="chord-quality-display" class="card-sub">Mayor (klik chord di bawah untuk melihat jari)</p>
+      </article>
+
+      <article class="panel stat-card">
+        <h2 class="card-label">Nada Dasar (Key)</h2>
+        <div id="detected-key-display" class="key-symbol">Belum terdeteksi</div>
+        <p id="relative-key-display" class="card-sub">Mulai bernyanyi atau putar lagu untuk mendeteksi nada dasar.</p>
+      </article>
+
+      <article class="panel stat-card">
+        <h2 class="card-label">Nada Vokal / Pitch</h2>
+        <div class="pitch-row">
+          <span id="vocal-note-display" class="pitch-symbol">--</span>
+          <span id="vocal-freq-display" class="mono-readout">-- Hz</span>
+        </div>
+        <div class="cents-meter" aria-hidden="true">
+          <div class="cents-track">
+            <div class="cents-center"></div>
+            <div id="cents-indicator" class="cents-indicator"></div>
+          </div>
+        </div>
+        <p id="vocal-cents-display" class="card-sub mono-readout">Menunggu sinyal suara</p>
+      </article>
+    </section>
+
+    <!-- Diatonic Chord Family & Transpose / Capo -->
+    <section class="panel family-panel" aria-labelledby="family-heading">
+      <div class="family-header">
+        <div>
+          <h2 id="family-heading" class="section-title">Daftar Chord Dasar</h2>
+          <p id="family-subtitle" class="card-sub">
+            Menampilkan keluarga chord dari nada dasar C Mayor sebagai panduan awal. Klik chord untuk melihat diagram dan mendengar bunyinya.
+          </p>
+        </div>
+
+        <div class="adapt-controls">
+          <div class="control-group">
+            <span class="control-label">Transpose</span>
+            <div class="stepper">
+              <button type="button" id="transpose-down" class="btn-step" aria-label="Turunkan transpose 1 semitone">-1</button>
+              <span id="transpose-value" class="mono-readout step-val">0</span>
+              <button type="button" id="transpose-up" class="btn-step" aria-label="Naikkan transpose 1 semitone">+1</button>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <label for="capo-select" class="control-label">Capo Gitar</label>
+            <div class="capo-wrap">
+              <select id="capo-select" class="select-input">
+                <option value="0">Tanpa Capo (0)</option>
+                <option value="1">Fret 1</option>
+                <option value="2">Fret 2</option>
+                <option value="3">Fret 3</option>
+                <option value="4">Fret 4</option>
+                <option value="5">Fret 5</option>
+                <option value="6">Fret 6</option>
+                <option value="7">Fret 7</option>
+              </select>
+              <button type="button" id="suggest-capo-btn" class="btn-ghost btn-compact">
+                Saran Capo
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="diatonic-chord-list" class="chord-pill-grid" role="group" aria-label="Pilihan chord dasar"></div>
+
+      <div class="transpose-guide-box" aria-live="polite">
+        <div class="guide-select-wrap">
+          <label for="play-key-select" class="control-label">Jika kamu main di chord:</label>
+          <select id="play-key-select" class="select-input">
+            <option value="0">C</option>
+            <option value="1">C#</option>
+            <option value="2">D</option>
+            <option value="3">Eb</option>
+            <option value="4">E</option>
+            <option value="5">F</option>
+            <option value="6">F#</option>
+            <option value="7">G</option>
+            <option value="8">Ab</option>
+            <option value="9" selected>A</option>
+            <option value="10">Bb</option>
+            <option value="11">B</option>
+          </select>
+        </div>
+        <p id="transpose-guide-text" class="guide-readout">
+          Setelah nada dasar terdeteksi, panduan naik atau turun transpose untuk main di chord A akan muncul di sini.
+        </p>
+      </div>
+    </section>
+
+    <!-- Guitar & Piano Visualizers -->
+    <section class="panel instrument-panel" aria-labelledby="instrument-heading">
+      <div class="instrument-header">
+        <div>
+          <h2 id="instrument-heading" class="section-title">Posisi Jari Gitar &amp; Piano</h2>
+          <p id="instrument-active-note" class="card-sub">Menampilkan chord C</p>
+        </div>
+        <div class="segmented-control" role="group" aria-label="Tampilan instrumen">
+          <button type="button" class="seg-btn active" data-view="both" aria-pressed="true">Keduanya</button>
+          <button type="button" class="seg-btn" data-view="guitar" aria-pressed="false">Gitar</button>
+          <button type="button" class="seg-btn" data-view="piano" aria-pressed="false">Piano</button>
+        </div>
+      </div>
+
+      <div id="instrument-stage" class="instrument-stage view-both">
+        <div id="guitar-box" class="diagram-card">
+          <div class="diagram-head">
+            <h3 class="diagram-title">Gitar</h3>
+            <span id="guitar-shape-label" class="mono-readout">Bentuk C</span>
+          </div>
+          <div id="guitar-diagram" class="diagram-mount"></div>
+        </div>
+
+        <div id="piano-box" class="diagram-card">
+          <div class="diagram-head">
+            <h3 class="diagram-title">Piano</h3>
+            <span id="piano-notes-label" class="mono-readout">C - E - G</span>
+          </div>
+          <div id="piano-diagram" class="diagram-mount piano-mount"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Chord Progression History -->
+    <section class="panel history-panel" aria-labelledby="history-heading">
+      <div class="family-header">
+        <div>
+          <h2 id="history-heading" class="section-title">Riwayat Progresi Chord</h2>
+          <p class="card-sub">Chord yang terdeteksi berurutan selama kamu bernyanyi atau memutar lagu.</p>
+        </div>
+        <button type="button" id="clear-history-btn" class="btn-ghost btn-compact">
+          Bersihkan Riwayat
+        </button>
+      </div>
+      <div id="chord-history-list" class="history-list">
+        <p class="empty-history">Belum ada progresi yang terekam. Mulai mikrofon atau putar lagu untuk mencatat chord.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>TransChord berjalan lokal di browser menggunakan Web Audio API. Tidak ada audio yang dikirim ke server.</p>
+      <p class="footer-credit">Make by Natan</p>
+    </div>
+  </footer>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
